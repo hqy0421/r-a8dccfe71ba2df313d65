@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TileLingo · Lightbox</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/src/workbench/app.mjs"></script>
+</head>
+<body>
+  <header class="masthead"><strong>TileLingo</strong><span>Lightbox localization</span></header>
+  <main>
+    <p id="notice" role="status"></p>
+    <fieldset id="workspace" disabled>
+      <legend class="sr-only">Localization workspace</legend>
+      <section class="toolbar" aria-label="Catalog">
+        <label>Language <select id="locale"></select></label>
+        <label>Message <select id="message"></select></label>
+        <span id="progress"></span>
+        <button type="button" id="reload">Reload workspace</button>
+      </section>
+      <nav class="tool-bar" aria-label="Review tools">
+        <button type="button" id="inventory-tool">Message inventory</button>
+        <button type="button" id="suggestion-tool">Suggestion lab</button>
+        <button type="button" id="matrix-tool">Layout matrix</button>
+        <button type="button" id="brief-tool">Review briefs</button>
+        <button type="button" id="release-tool">Release review</button>
+        <button type="button" id="catalog-compare-tool">Compare catalogs</button>
+        <button type="button" id="lookup-tool">Wording lookup</button>
+        <button type="button" id="pass-tool">Review passes</button>
+        <button type="button" id="inspect-tool">String inspector</button>
+        <button type="button" id="link-tool">Review link</button>
+      </nav>
+      <div class="columns">
+        <section class="editor" aria-labelledby="edit-title">
+          <h1 id="edit-title">Translation</h1>
+          <p id="context"></p>
+          <dl id="source"></dl>
+          <div id="forms"></div>
+          <ul id="issues"></ul>
+          <div class="buttons">
+            <button type="button" id="save">Save draft</button>
+            <button type="button" id="approve" class="primary">Approve</button>
+          </div>
+          <div class="suggestion-tools">
+            <label>Suggestion brief <select id="brief"><option value="standard">Product wording</option><option value="compact">Compact wording</option></select></label>
+            <button type="button" id="suggest">Get offline suggestions</button>
+          </div>
+          <div id="candidates"></div>
+        </section>
+        <section class="proof" aria-labelledby="proof-title">
+          <h2 id="proof-title">Layout proof</h2>
+          <div class="settings">
+            <label>Screen <select id="screen"></select></label>
+            <label>Width <select id="viewport"><option value="compact">218 px</option><option value="standard" selected>356 px</option></select></label>
+            <label>Arguments <select id="profile"><option value="regular">Regular</option><option value="mixed">Mixed scripts</option><option value="long">Long values</option></select></label>
+            <label>Photo count <input id="count" type="number" value="2" min="0" max="9007199254740991" step="1"></label>
+          </div>
+          <div id="preview"></div>
+          <p id="preview-mode"></p>
+          <table>
+            <caption>Measured slots in CSS pixels</caption>
+            <thead><tr><th>Slot</th><th>Branch</th><th>Language</th><th>Content / box</th><th>Overflow</th></tr></thead>
+            <tbody id="measurements"></tbody>
+          </table>
+        </section>
+      </div>
+      <section class="toolbar release" aria-label="Release catalog">
+        <button type="button" id="download" class="primary">Export approved catalog</button>
+        <label>Open exported catalog <input id="import" type="file" accept=".json,application/json"></label>
+        <button type="button" id="live" hidden>Return to workspace proof</button>
+        <ul id="release-issues"></ul>
+      </section>
+    </fieldset>
+  </main>
+  <dialog id="review-tools" class="review-tools"></dialog>
+</body>
+</html>
