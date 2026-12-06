@@ -1,5 +1,6 @@
 import { branchesFor, inspectMessage } from "../contract/index.mjs";
 import { messages } from "../contract/lightbox.mjs";
+import { describeAction, relatedActionKeys } from "../contract/places.mjs";
 
 const memory = {
   fr: {
@@ -44,14 +45,40 @@ const memory = {
   },
 };
 
+function formsOf(value) {
+  return typeof value === "string" ? { text: value } : { ...value };
+}
+
+/**
+ * A reference to the sibling action is advisory only: it shows where the same
+ * source word is used and what the translator already saved there, so the two
+ * cards can be disambiguated. It is deliberately not a candidate and carries no
+ * forms that the editor could copy into the current draft.
+ */
+function peerReferences(key, saved) {
+  return relatedActionKeys(key).map((other) => {
+    const action = describeAction(other);
+    const record = saved?.(other) ?? null;
+    return {
+      key: other, context: action.context, action: action.action, position: action.position,
+      opens: action.opens, places: action.places,
+      saved: record?.forms ?? null, savedOrigin: record?.origin ?? null,
+    };
+  });
+}
+
 export const offlineAdapter = {
   id: "offline-memory",
   propose({ key, locale, brief }) {
     const options = memory[locale]?.[key] ?? [];
+    const action = describeAction(key);
     return options.map((value, index) => ({
       id: "memory-" + (index + 1),
       note: index === 0 ? "Product wording" : "Alternate wording",
-      forms: typeof value === "string" ? { text: value } : { ...value },
+      forms: formsOf(value),
+      action: action.action,
+      position: action.position,
+      opens: action.opens,
     })).sort((left, right) => {
       if (brief !== "compact") return 0;
       const longest = ({ forms }) => Math.max(...Object.values(forms).map((text) => [...text].length));
@@ -60,11 +87,16 @@ export const offlineAdapter = {
   },
 };
 
-export async function suggest(adapter, { key, locale, brief = "standard" }) {
+export async function suggest(adapter, { key, locale, brief = "standard", saved = null }) {
   const { context, role, source, args } = messages[key];
-  const candidates = await adapter.propose({ key, locale, brief, context, role, source, args, branches: branchesFor(key, locale) });
+  const candidates = await adapter.propose({ key, locale, brief, context, role, source, args,
+    peer: relatedActionKeys(key), branches: branchesFor(key, locale) });
+  const action = describeAction(key);
   return {
     provider: adapter.id,
+    key,
+    action,
+    peers: peerReferences(key, saved),
     candidates: candidates.map((candidate) => ({
       ...candidate,
       issues: inspectMessage(key, locale, candidate.forms),

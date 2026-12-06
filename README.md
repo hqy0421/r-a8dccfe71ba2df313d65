@@ -20,6 +20,18 @@ Open http://127.0.0.1:4400. The local, single-process server writes to `var/work
 3. Restore the form and try the compact card with long or mixed-script arguments. The proof table compares the real browser scroll width to the box width per visible slot. Open Album and Keep Selection exercise the product controls.
 4. Approve every key in a language and export the catalog. Open the downloaded JSON using the file input to render it independently of the workspace's drafts. Export uses the last approved text even if a later draft exists.
 
+## Two Open buttons
+
+`collection.open` and `share.open` share the English source word "Open". Each offline
+candidate states the action it performs and the slot it occupies: "Collection ·
+open album (button) — Opens the Selection tray" versus "Share card · open preview
+(button) — Opens the Collection". When a translator is editing one of them, the
+suggestion list also shows the *other* action as a reference card, including the wording
+already saved for it (approved or draft), so the two can be compared. That reference is
+read-only: its wording is never offered as a candidate and is never copied into the current
+draft. Previewing a candidate renders it in the matching proof card without changing the
+editor text; the sibling card can be previewed the same way to try its destination.
+
 ## Message contract
 
 The review tools above the editor use the same Lightbox messages and runtime. The message inventory separates current drafts from approved export, and the release review collects missing approvals without changing any messages. The suggestion lab can compare the same message under the installed provider's product and compact wording briefs. The layout matrix measures rendered panels with the browser's loaded fonts.

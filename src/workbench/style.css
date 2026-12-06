@@ -31,8 +31,12 @@ dd { margin-inline-start: 1rem; margin-bottom: .3rem; }
 #release-issues:empty, #issues:empty { display: none; }
 #release-issues { flex-basis: 100%; margin: 0; }
 .suggestion-tools { border-top: 1px solid #dedbe4; margin-top: 1.2rem; padding-top: .8rem; }
+.placement { color: #524d60; background: #f1eef7; border-radius: 5px; padding: .45rem .6rem; margin: .5rem 0 0; }
 .candidate { border: 1px solid #d7d0e4; border-radius: 5px; padding: .72rem; margin-top: .65rem; }
 .candidate p { margin: .3rem 0; overflow-wrap: anywhere; }
+.candidate-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.candidate-reference { border-top: 1px solid #dedbe4; margin-top: 1rem; padding-top: .8rem; }
+.candidate-reference h3 { font-size: 1rem; margin: 0 0 .3rem; }
 #preview { overflow-x: auto; background: #ebe7f0; padding: .8rem; margin-top: .8rem; min-height: 200px; }
 .lightbox { border: 1px solid #594f6a; background: #fff; padding: .85rem; border-radius: 10px; }
 .lightbox > [data-slot] { display: block; inline-size: 100%; white-space: nowrap; overflow: hidden; text-align: start; margin: .45rem 0; }

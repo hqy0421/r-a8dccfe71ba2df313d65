@@ -1,5 +1,6 @@
 import { branchesFor, inspectMessage } from "../contract/index.mjs";
 import { locales, messages, screens, targets } from "../contract/lightbox.mjs";
+import { describeAction, placesFor } from "../contract/places.mjs";
 import { makeScene, measureScreen } from "../proof/scenes.mjs";
 import { loadCatalog } from "../runtime/messages.mjs";
 import { renderScreen } from "../runtime/screen.mjs";
@@ -23,6 +24,8 @@ const preview = byId("preview");
 const messageKeys = Object.keys(messages);
 let state;
 let imported = null;
+let trial = null;
+let lastSuggestions = null;
 let resizeTicket;
 
 function node(tag, text) {
@@ -78,14 +81,29 @@ function openRow({ follow = true } = {}) {
   const { context, args, source } = messages[key()];
   byId("context").textContent = context + (Object.keys(args).length ?
     " · " + Object.entries(args).map(([name, kind]) => "{" + name + "} " + kind).join(", ") : "");
+  fillPlacement();
   byId("source").replaceChildren(...Object.entries(source).flatMap(([branch, text]) => [node("dt", "Source · " + branch), node("dd", text)]));
   fillForms(row().draft ?? row().approved?.forms);
   byId("candidates").replaceChildren();
+  byId("candidate-reference").replaceChildren();
+  lastSuggestions = null;
+  trial = null;
   if (follow) {
     const firstScreen = Object.keys(screens).find((id) => screens[id].slots.some((slot) => slot.key === key()));
     if (!screens[screenPicker.value].slots.some((slot) => slot.key === key())) screenPicker.value = firstScreen;
   }
   proof();
+}
+
+function fillPlacement() {
+  const target = describeAction(key());
+  const places = target.places;
+  if (!places.length) {
+    byId("placement").textContent = "Not shown on any Lightbox screen.";
+    return;
+  }
+  const parts = places.map((place) => place.position + (place.action ? " — " + place.action : ""));
+  byId("placement").textContent = "Where it appears: " + parts.join(" · ");
 }
 
 function updateMeasurements() {
@@ -107,6 +125,7 @@ function proof() {
   const entries = Object.fromEntries(Object.entries(state.rows[locale()]).filter(([, entry]) => entry.approved)
     .map(([id, entry]) => [id, entry.approved.forms]));
   if (!issues.length) entries[key()] = forms;
+  if (trial) entries[trial.key] = trial.forms;
   const count = byId("count").valueAsNumber;
   if (!Number.isSafeInteger(count) || count < 0) {
     preview.replaceChildren();
@@ -120,6 +139,7 @@ function proof() {
     proof();
   });
   byId("preview-mode").textContent = imported ? "Rendering the imported " + imported.locale + " catalog." :
+    trial ? "Previewing candidate " + trial.label + " from the suggestion list. The editor text is unchanged." :
     issues.length ? "Invalid draft excluded from proof. Showing approved or source text." : "Proof includes the current draft.";
   updateMeasurements();
 }
@@ -160,17 +180,54 @@ async function reload() {
 async function write(action) {
   const response = await api("/api/" + action, { key: key(), locale: locale(), forms: currentForms(), revision: state.revision });
   state = response.state;
+  trial = null;
   fillMessagePicker();
   proof();
   byId("notice").textContent = action === "approve" ? "Translation approved." : "Draft saved.";
 }
 
-function showCandidates({ provider, candidates }) {
+function screenFor(targetKey) {
+  return Object.keys(screens).find((id) => screens[id].slots.some((slot) => slot.key === targetKey)) ?? null;
+}
+
+function startTrial(trialKey, forms, caption) {
+  // The proof must show the screen where the action lives, so its button and
+  // destination can be exercised against the candidate wording.
+  const place = placesFor(trialKey)[0];
+  if (place) screenPicker.value = place.screen;
+  trial = { key: trialKey, forms: { ...forms }, label: caption };
+  proof();
+  if (lastSuggestions) showCandidates(lastSuggestions);
+}
+
+function clearTrial() {
+  trial = null;
+  const home = screenFor(key());
+  if (home) screenPicker.value = home;
+  proof();
+  if (lastSuggestions) showCandidates(lastSuggestions);
+}
+
+function showCandidates(payload) {
+  lastSuggestions = payload;
+  const { provider, candidates, action, peers = [] } = payload;
   byId("candidates").replaceChildren();
-  for (const candidate of candidates) {
+  byId("candidate-reference").replaceChildren();
+  if (action) {
+    const heading = node("p", null, { class: "placement" });
+    heading.textContent = (action.action ? "Candidate actions · " : "Candidate placement · ") + action.position +
+      (action.action ? " — " + action.action : "") + (candidates.length ? "" : " · none from " + provider + ".");
+    byId("candidates").append(heading);
+  }
+  candidates.forEach((candidate, index) => {
     const panel = node("div");
     panel.className = "candidate";
     panel.append(node("strong", candidate.note));
+    const whereText = candidate.action || action?.action
+      ? "Action: " + (candidate.action ?? action.action) + " · " + (candidate.position ?? action.position)
+      : "Position: " + (candidate.position ?? action?.position ?? "not placed");
+    const where = node("p", whereText, { class: "tool-muted" });
+    panel.append(where);
     for (const [branch, text] of Object.entries(candidate.forms)) {
       const line = node("p", branch + " · ");
       const translation = node("bdi", text);
@@ -178,19 +235,79 @@ function showCandidates({ provider, candidates }) {
       line.append(translation);
       panel.append(line);
     }
-    const button = node("button", "Use suggestion");
-    button.type = "button";
-    button.disabled = candidate.issues.length > 0;
-    if (button.disabled) panel.append(node("p", candidate.issues.map(({ detail }) => detail).join(" ")));
-    button.addEventListener("click", () => {
+    const label = "Candidate " + (index + 1);
+    const commands = node("div", null, { class: "candidate-actions" });
+    const previewButton = node("button", "Preview this candidate");
+    previewButton.type = "button";
+    previewButton.disabled = candidate.issues.length > 0;
+    previewButton.addEventListener("click", () => {
+      startTrial(key(), { ...candidate.forms }, label);
+    });
+    const useButton = node("button", "Use suggestion");
+    useButton.type = "button";
+    useButton.disabled = candidate.issues.length > 0;
+    if (useButton.disabled) panel.append(node("p", candidate.issues.map(({ detail }) => detail).join(" ")));
+    useButton.addEventListener("click", () => {
+      trial = null;
       fillForms(candidate.forms);
+      const home = screenFor(key());
+      if (home) screenPicker.value = home;
       proof();
+      if (lastSuggestions) showCandidates(lastSuggestions);
       byId("notice").textContent = "Suggestion copied to the editor.";
     });
-    panel.append(button);
+    commands.append(previewButton, useButton);
+    panel.append(commands);
     byId("candidates").append(panel);
+  });
+  if (trial) {
+    const stop = node("button", "Stop previewing candidate");
+    stop.type = "button";
+    stop.addEventListener("click", clearTrial);
+    byId("candidates").append(node("p", "Preview uses the proof only; the editor text is unchanged."), stop);
+  }
+  if (peers.length && action) {
+    showPeerReference(action, peers);
   }
   byId("notice").textContent = candidates.length + " suggestions from " + provider + ".";
+}
+
+function showPeerReference(action, peers) {
+  const section = node("section", null, { class: "candidate-reference" });
+  section.append(node("h3", "The other action using “" + (action.source?.text ?? "this word") + "”"));
+  section.append(node("p", "Reference only: compare where it appears and what it opens. Its wording is not a candidate and is never copied into this draft.",
+    { class: "tool-muted" }));
+  for (const peer of peers) {
+    const card = node("div", null, { class: "candidate" });
+    card.append(node("strong", peer.key),
+      node("p", peer.position + (peer.action ? " — " + peer.action : ""), { class: "tool-muted" }));
+    const origin = peer.savedOrigin === "approved" ? "approved wording" : "saved draft";
+    if (peer.saved) {
+      for (const [branch, text] of Object.entries(peer.saved)) {
+        const line = node("p", branch + " · ");
+        const value = node("bdi", text);
+        value.lang = locale();
+        line.append(value);
+        card.append(line);
+      }
+      card.append(node("p", "Saved as " + origin + " for that action; shown for comparison, not offered here.",
+        { class: "tool-muted" }));
+      const previewButton = node("button", "Preview that action's saved wording");
+      previewButton.type = "button";
+      const peerIssues = inspectMessage(peer.key, locale(), peer.saved);
+      previewButton.disabled = peerIssues.length > 0;
+      if (previewButton.disabled) {
+        card.append(node("p", "That saved wording does not meet its contract: " +
+          peerIssues.map(({ detail }) => detail).join(" "), { class: "tool-muted" }));
+      }
+      previewButton.addEventListener("click", () => startTrial(peer.key, peer.saved, peer.key + " saved wording"));
+      card.append(previewButton);
+    } else {
+      card.append(node("p", "Not translated yet in this language.", { class: "tool-muted" }));
+    }
+    section.append(card);
+  }
+  byId("candidate-reference").append(section);
 }
 
 byId("reload").addEventListener("click", () => act(reload));

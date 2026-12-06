@@ -16,6 +16,7 @@ const assets = new Map(Object.entries({
   "/src/workbench/app.mjs": ["./app.mjs", "text/javascript"],
   "/src/contract/index.mjs": ["../contract/index.mjs", "text/javascript"],
   "/src/contract/lightbox.mjs": ["../contract/lightbox.mjs", "text/javascript"],
+  "/src/contract/places.mjs": ["../contract/places.mjs", "text/javascript"],
   "/src/runtime/messages.mjs": ["../runtime/messages.mjs", "text/javascript"],
   "/src/runtime/screen.mjs": ["../runtime/screen.mjs", "text/javascript"],
   "/src/proof/scenes.mjs": ["../proof/scenes.mjs", "text/javascript"],
@@ -70,6 +71,25 @@ function checkTarget(locale) {
   if (!targets.includes(locale)) throw new ReviewError(400, "Unknown target locale.");
 }
 
+function sameForms(left, right) {
+  if (!left || !right) return false;
+  return Object.keys(left).every((branch) => left[branch] === right[branch]) &&
+    Object.keys(right).every((branch) => left[branch] === right[branch]);
+}
+
+function savedForms(state, locale) {
+  return (key) => {
+    const row = state.rows?.[locale]?.[key];
+    if (!row) return null;
+    if (row.approved && (!row.draft || sameForms(row.draft, row.approved.forms))) {
+      return { forms: { ...row.approved.forms }, origin: "approved" };
+    }
+    if (row.draft) return { forms: { ...row.draft }, origin: "draft" };
+    if (row.approved) return { forms: { ...row.approved.forms }, origin: "approved" };
+    return null;
+  };
+}
+
 export function createWorkbench({ workspace = openWorkspace(), adapter = offlineAdapter } = {}) {
   return createServer(async (req, res) => {
     try {
@@ -97,13 +117,19 @@ export function createWorkbench({ workspace = openWorkspace(), adapter = offline
             input.keys.length > 14 || input.keys.some(key => typeof key !== "string" || !hasMessage(key))) {
           throw new ReviewError(400, "Choose a valid suggestion brief and up to 14 messages.");
         }
-        return json(res, 200, await batchReview(input, options => suggest(adapter, options), workspace.snapshot()));
+        const state = workspace.snapshot();
+        const lookup = savedForms(state, input.locale);
+        return json(res, 200, await batchReview(input, options => suggest(adapter, { ...options, saved: lookup }),
+          state));
       }
       if (req.method === "POST" && url.pathname === "/api/suggestion-compare") {
         const input = await readBody(req);
         checkTarget(input.locale);
         if (typeof input.key !== "string" || !hasMessage(input.key)) throw new ReviewError(400, "Unknown message key.");
-        const report = await compareBriefs(input.locale, input.key, options => suggest(adapter, options), workspace.snapshot());
+        const state = workspace.snapshot();
+        const lookup = savedForms(state, input.locale);
+        const report = await compareBriefs(input.locale, input.key,
+          options => suggest(adapter, { ...options, saved: lookup }), state);
         return json(res, 200, report);
       }
       if (req.method === "POST" && ["/api/suggest", "/api/save", "/api/approve"].includes(url.pathname)) {
@@ -114,7 +140,11 @@ export function createWorkbench({ workspace = openWorkspace(), adapter = offline
           if (data.brief !== undefined && !["compact", "standard"].includes(data.brief)) {
             throw new ReviewError(400, "Unknown suggestion brief.");
           }
-          return json(res, 200, await suggest(adapter, data));
+          const state = workspace.snapshot();
+          return json(res, 200, await suggest(adapter, {
+            key: data.key, locale: data.locale, brief: data.brief ?? "standard",
+            saved: savedForms(state, data.locale),
+          }));
         }
         return json(res, 200, url.pathname === "/api/save" ? workspace.save(data) : workspace.approve(data));
       }
